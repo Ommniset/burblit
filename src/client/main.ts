@@ -1,11 +1,4 @@
-/**
- * Burblit browser client.
- *
- * All DOM nodes carrying untrusted data are built with `createElement` and
- * `textContent`. No string of remote origin is ever assigned to `innerHTML`,
- * and no inline event handler appears in the markup, so the application needs
- * no `unsafe-inline` allowance in a future Content Security Policy.
- */
+
 
 import { createMLKEM768 } from '@oqs/liboqs-js';
 
@@ -35,13 +28,7 @@ import {
 // DOM access
 // ---------------------------------------------------------------------------
 
-/**
- * Resolves a required element or fails loudly at start-up.
- *
- * Under `strict` every `getElementById` is nullable. Funnelling the lookups
- * through one checked helper keeps the rest of the module free of null guards
- * and turns a renamed id into an immediate, obvious failure.
- */
+
 function requireElement<T extends HTMLElement>(id: string): T {
   const element = document.getElementById(id);
   if (element === null) {
@@ -138,14 +125,7 @@ function appendChat(from: string, text: string): void {
 /** Peers whose session mode has already been reported. */
 const announced = new Set<string>();
 
-/**
- * States which agreement protects a conversation, once per correspondent.
- *
- * A security property the user cannot observe is not a property the user has.
- * The distinction matters most in the case this is designed to surface: a
- * conversation that silently fell back to the classical agreement looks
- * exactly like one that did not.
- */
+
 function announce(session: Session): void {
   if (announced.has(session.peer)) {
     return;
@@ -208,15 +188,6 @@ function parseServerMessage(raw: string): ServerMessage | null {
   return null;
 }
 
-/**
- * Establishes or recovers the session for an incoming message, then decrypts.
- *
- * A message carrying a handshake header can always be read, because the
- * header is sufficient to re-derive the root key. One that does not requires
- * a session already in memory, and a reload destroys those: the failure is
- * reported rather than hidden, since silently dropping a message the user's
- * correspondent believes was delivered would be worse than saying so.
- */
 async function receive(from: string, payload: string, header?: string): Promise<void> {
   if (identity === null) {
     return;
@@ -400,15 +371,7 @@ messageInput.addEventListener('keydown', (event: KeyboardEvent) => {
   }
 });
 
-/**
- * Changing the policy discards every established session.
- *
- * A session already derived under one agreement is not retroactively covered
- * by another, so leaving it in place would leave the interface reporting a
- * protection that the conversation does not have. Discarding forces a fresh
- * handshake under the new policy, which costs one of the correspondent's
- * one-time prekeys and is the honest outcome.
- */
+
 modeSelect.addEventListener('change', () => {
   const policy = modeSelect.value as ModePolicy;
   setModePolicy(policy);
@@ -417,15 +380,7 @@ modeSelect.addEventListener('change', () => {
   appendNotice(`Key agreement policy set to "${policy}"; existing sessions discarded`);
 });
 
-/**
- * Development aid: discards local key material and every session derived from
- * it, then closes the connection.
- *
- * Closing matters. Leaving the socket open would keep this client operating
- * with keys held only in memory, which no longer exist in storage and whose
- * public halves the registry may have replaced, producing failures that look
- * like protocol defects rather than a deliberate reset.
- */
+
 resetButton.addEventListener('click', () => {
   const username = usernameInput.value.trim();
   if (!USERNAME_PATTERN.test(username)) {
@@ -445,14 +400,7 @@ resetButton.addEventListener('click', () => {
 // Start-up
 // ---------------------------------------------------------------------------
 
-/**
- * Confirms that both primitives work in this browser before any conversation
- * depends on them.
- *
- * Each check performs a complete exchange rather than merely generating a key,
- * because initialising successfully and agreeing on a secret are different
- * claims, and only the second is the one the handshake rests on.
- */
+
 async function verifyCryptoAvailable(): Promise<void> {
   // The application's entry point is where the concrete implementation is
   // chosen; the module that uses it depends only on the capability.
@@ -461,11 +409,6 @@ async function verifyCryptoAvailable(): Promise<void> {
   try {
     await initSodium();
 
-    // Each check performs a complete exchange and throws if the two sides
-    // disagree. The secret itself is not reported: it is the output of an
-    // exchange the client performs with itself and discloses nothing, but a
-    // security application that writes anything so labelled to a log invites
-    // a reasonable objection, and the verification is no weaker without it.
     await verifyX25519Exchange();
     console.log('libsodium ready: X25519 exchange verified.');
 

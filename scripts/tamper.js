@@ -1,12 +1,3 @@
-// Test harness: corrupts every queued message so that the recipient's
-// authenticator can be shown to reject it.
-//
-// Run from the project root with: node scripts/tamper.js
-//
-// One character of the encoded payload is changed, at an offset inside the
-// ciphertext rather than the nonce prefix, so that the modification exercises
-// Poly1305 rather than simply producing a wrong nonce.
-
 const Database = require('better-sqlite3');
 
 const OFFSET = 24;

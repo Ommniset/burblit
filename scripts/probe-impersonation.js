@@ -1,19 +1,3 @@
-/**
- * Adversarial probe: username takeover and downgrade.
- *
- * Run from the project root with:
- *   npm run build && npm run build:test && node scripts/probe-impersonation.js
- *
- * These two probes demonstrate residual risks R1 and R5 of the threat model
- * rather than testing a mitigation. They exist because a risk register that
- * asserts a consequence without demonstrating it is a claim, and because the
- * first probe's outcome is easy to understate: the encryption does not fail,
- * it succeeds against the wrong party.
- *
- * A server is started against a scratch database, so nothing here touches
- * development data.
- */
-
 const { spawn } = require('node:child_process');
 const { rmSync } = require('node:fs');
 

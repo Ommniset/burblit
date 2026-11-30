@@ -1,62 +1,3 @@
-/**
- * Encrypted sessions, driven by the Double Ratchet.
- *
- * TWO RATCHETS, TWO PROPERTIES
- *
- * The symmetric ratchet advances a chain by hashing, producing one key per
- * message and discarding it afterwards. That gives forward secrecy: an
- * adversary holding the chain as it stands cannot run it backwards to recover
- * a message already sent. What it cannot give is recovery from compromise,
- * because hashing is deterministic and an adversary holding the current state
- * can compute every state that follows it, indefinitely.
- *
- * The Diffie-Hellman ratchet supplies what hashing cannot: entropy the
- * adversary did not observe. Each party holds a ratchet keypair and advertises
- * its public half on every message. When a party observes that its
- * correspondent's ratchet key has changed, it performs a ratchet step,
- * deriving a fresh receiving chain from its own private key and the new public
- * key, then generating a new keypair and deriving a fresh sending chain.
- *
- * MODE NEGOTIATION
- *
- * The root key that seeds all of this comes from one of two agreements, and
- * the ratchet cannot tell which: both satisfy the same interface and both
- * yield 32 bytes. The initiator chooses, guided by a policy and by what the
- * correspondent has published; the responder is told, by the mode named in
- * the handshake header.
- *
- * The policy exists for two reasons. The first is measurement: the same
- * conversation can be run under either agreement and the difference observed,
- * which is what makes the comparison empirical rather than estimated. The
- * second is the downgrade problem. An active relay can strip the post-quantum
- * key from a bundle it serves, and no signature prevents that, because a
- * signature protects what a bundle contains and not what it omits. A client
- * that requires the hybrid agreement therefore fails rather than proceeding,
- * which converts a silent degradation into a visible error. That is the only
- * defence available without an authenticated binding between names and keys,
- * and it is recorded as such in the threat model.
- *
- * OUT-OF-ORDER DELIVERY
- *
- * A chain can only be advanced forwards, so keys for positions skipped over
- * are retained rather than discarded, indexed by the ratchet key and message
- * number that identify them, and consumed when the message they belong to
- * arrives. The same applies across a ratchet step: the header states how long
- * the superseded sending chain was, so the remainder of the corresponding
- * receiving chain is derived and stored before the step is taken.
- *
- * The store is bounded, because an adversary could otherwise force unbounded
- * allocation by sending messages with ever-increasing numbers. When full it
- * evicts the oldest entry: a message missing for a long time is the one least
- * likely still to arrive, and degrading is better than refusing to serve.
- *
- * LIMITATIONS
- *
- * Retained keys weaken forward secrecy for exactly the messages they belong
- * to, which is the unavoidable cost of tolerating loss and is bounded by the
- * size of the store. Sessions are held in memory and lost on reload.
- */
-
 import type { AgreementMode, KeyAgreement } from '../shared/keyAgreement';
 import { toBase64, fromBase64, initSodium, sodium } from './crypto';
 import { HybridAgreement, supportsHybrid } from './hybridAgreement';
@@ -66,14 +7,7 @@ import { X25519Agreement, fetchPeerBundle } from './x25519Agreement';
 
 const NONCE_BYTES = 12;
 
-/**
- * How far a single message may advance a receiving chain.
- *
- * Without a bound, a message claiming an arbitrarily large number would
- * compel the recipient to perform that many derivations before discovering it
- * could not decrypt the result, which is a denial of service requiring one
- * forged frame.
- */
+
 export const MAX_SKIPPED_MESSAGES = 1000;
 
 /** How many skipped message keys a session retains across all chains. */
@@ -81,14 +15,6 @@ export const MAX_STORED_KEYS = 2000;
 
 export type SessionRole = 'initiator' | 'responder';
 
-/**
- * Which agreement a client will use.
- *
- * `auto` takes the hybrid agreement where the correspondent has published the
- * material for it. The two explicit values force the choice: `hybrid` refuses
- * to proceed without post-quantum protection rather than falling back, and
- * `x25519` is what allows a conversation to be run classically for comparison.
- */
 export type ModePolicy = 'auto' | 'hybrid' | 'x25519';
 
 let modePolicy: ModePolicy = 'auto';
@@ -264,16 +190,6 @@ function nonceFromCounter(counter: number): Uint8Array {
   return nonce;
 }
 
-/**
- * Builds the associated data for a message.
- *
- * The ratchet key, chain length and message number are included because they
- * determine which keys the recipient derives; altering any of them must
- * invalidate the message rather than silently redirect the derivation. The
- * handshake header is excluded: removing it can only prevent a session from
- * being established, and including it would break authentication for messages
- * sent after the initiator stops resending it.
- */
 function associatedData(from: string, to: string, header: MessageHeader): Uint8Array {
   return sodium.from_string(`${from}:${to}:${header.dh}:${header.pn}:${header.n}`);
 }
@@ -320,14 +236,6 @@ export function initiatorSession(
   };
 }
 
-/**
- * Builds the responding party's session.
- *
- * It begins with no chains. Its signed prekey pair is its first ratchet
- * keypair, which is the pair the initiator has already performed a
- * Diffie-Hellman against; both chains are derived when the first message
- * arrives and the ratchet step is performed.
- */
 export function responderSession(
   peer: string,
   rootKey: Uint8Array,
@@ -367,19 +275,7 @@ export function existingSession(peer: string): Session | null {
   return sessions.get(peer) ?? null;
 }
 
-/**
- * Decides which agreement an outgoing handshake will use.
- *
- * Kept as a pure function of the policy and what the correspondent has
- * published, so the rule can be checked exhaustively without a network or a
- * registry. The decision is small but consequential: it is the point at which
- * a downgrade would occur if one were permitted.
- *
- * Refusing to fall back when the hybrid agreement is required is the only
- * protection available against a relay that strips post-quantum material from
- * a bundle, because a signature covers what the bundle contains and not what
- * it lacks.
- */
+
 export function chooseMode(
   policy: ModePolicy,
   hybridAvailable: boolean,
@@ -432,14 +328,6 @@ export async function sessionAsInitiator(identity: Identity, peer: string): Prom
   return session;
 }
 
-/**
- * Returns the session implied by a received handshake header, establishing one
- * if necessary.
- *
- * The header is compared against the session already held, so a correspondent
- * that begins a new handshake, for instance after clearing its own state,
- * replaces the session rather than being unable to communicate.
- */
 export async function sessionAsResponder(
   identity: Identity,
   peer: string,
@@ -572,15 +460,6 @@ function skipTo(
   return current;
 }
 
-/**
- * Performs a Diffie-Hellman ratchet step against a new remote key.
- *
- * Two root steps are taken. The first, against this party's existing private
- * key, derives the receiving chain for the messages now arriving. The second,
- * against a freshly generated private key, derives the sending chain for the
- * replies. Generating that key here is what denies an adversary holding the
- * previous state any way to follow the conversation forward.
- */
 function ratchetStep(
   rootKey: Uint8Array,
   ownKeyPair: KeyPair,
@@ -607,13 +486,6 @@ function ratchetStep(
   };
 }
 
-/**
- * Adds retained keys to the store, evicting the oldest entries once full.
- *
- * Eviction rather than refusal, because a message missing for a long time is
- * the one least likely still to arrive, and an adversary should not be able
- * to deny service simply by filling the store.
- */
 function retain(session: Session, additions: Map<string, Uint8Array>): void {
   for (const [index, key] of additions) {
     session.skippedKeys.set(index, key);

@@ -1,14 +1,3 @@
-/**
- * Mode negotiation.
- *
- * The rule deciding which agreement a handshake uses is a pure function of the
- * configured policy and of what the correspondent has published, so it can be
- * checked exhaustively here without a registry or a network. That matters
- * because the rule is where a downgrade would happen if one were permitted,
- * and a security property that holds only in the cases someone remembered to
- * try by hand is not one worth claiming.
- */
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
 

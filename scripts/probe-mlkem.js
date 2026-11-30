@@ -1,15 +1,3 @@
-// Probe: does @oqs/liboqs-js work at all, and what is its actual API?
-//
-// Run from the project root with: node scripts/probe-mlkem.js
-//
-// Deliberately run under Node rather than in the browser. The two questions
-// "does the library work" and "does it bundle" are independent, and answering
-// them separately means a failure points at one of them rather than both. If
-// this succeeds and the browser does not, the problem is the bundler.
-//
-// The documentation shows the factory called both with and without an
-// argument, so the exports are printed before anything is assumed about them.
-
 async function main() {
   let module;
   try {

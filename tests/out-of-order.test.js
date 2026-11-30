@@ -1,13 +1,3 @@
-/**
- * Out-of-order and delayed delivery.
- *
- * A ratchet chain advances in one direction only, so a message that arrives
- * after its position has been passed can be read only if its key was kept.
- * These tests cover the three cases that matter: disorder within one chain,
- * disorder spanning a Diffie-Hellman ratchet step, and the bound that stops
- * the store of retained keys from growing without limit.
- */
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
 

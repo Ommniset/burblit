@@ -1,19 +1,3 @@
-/**
- * Persistence layer.
- *
- * The server stores exactly two categories of data: public key material, which
- * is public by definition, and undelivered message payloads, which are opaque
- * to it. It never stores a private key, a shared secret or a plaintext
- * message, and there is no code path by which it could: the relevant values
- * are never transmitted to it in the first place.
- *
- * Undelivered payloads are removed on delivery rather than retained. Keeping
- * them would leave a growing archive of ciphertext on the relay, which an
- * adversary with future access to the database file could exfiltrate wholesale
- * in the hope of later cryptanalysis. Deleting on delivery means a compromise
- * of the server yields only the small set of messages currently in flight.
- */
-
 import Database from 'better-sqlite3';
 import { mkdirSync } from 'fs';
 import { dirname } from 'path';
@@ -75,19 +59,6 @@ db.exec(`
     ON EncryptedMessages(recipient, id);
 `);
 
-/**
- * Adds a column to an existing table if it is absent.
- *
- * The post-quantum key material was introduced after the schema had already
- * been created, and a database that predates it would otherwise have to be
- * discarded. Recreating it is cheap in development and unacceptable in
- * principle, and the nullable column it produces is useful in its own right:
- * a user registered before the upgrade has no post-quantum key, which is
- * exactly how a client discovers that a correspondent cannot perform a hybrid
- * handshake.
- *
- * The table and column names are literals in this file, never user input.
- */
 function ensureColumn(table: string, column: string, definition: string): void {
   const columns = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
   if (!columns.some((existing) => existing.name === column)) {
@@ -198,22 +169,7 @@ export interface PendingRow {
 // Prekey registry
 // ---------------------------------------------------------------------------
 
-/**
- * Stores a user's public key material, replacing any previous bundle.
- *
- * KNOWN LIMITATION, documented rather than mitigated. Publication is
- * unauthenticated, and the upsert replaces an existing record, so any party
- * may publish key material under any username, including one already
- * registered. A correspondent who then fetches that bundle verifies its
- * signatures successfully, because the bundle is internally consistent and
- * signed by the publisher's own identity key, and establishes a session with
- * the publisher while believing it to be the named user. The signatures
- * prevent the relay from altering key material inside a bundle; they cannot
- * establish who is entitled to a name. Binding the two requires proof of
- * possession on republication, an out-of-band channel, or trust-on-first-use
- * pinning in the client, none of which is in scope. This is the principal
- * residual risk in the threat model.
- */
+
 export const publishBundle = db.transaction((bundle: PublishKeysRequest): number[] => {
   const createdAt = Date.now();
 
@@ -252,24 +208,7 @@ export const publishBundle = db.transaction((bundle: PublishKeysRequest): number
   return oneTimePrekeyIds;
 });
 
-/**
- * Fetches a bundle and consumes one one-time prekey.
- *
- * Selection and consumption run in a single transaction so that two senders
- * fetching concurrently cannot be handed the same one-time prekey, which would
- * silently cost the second sender the forward secrecy that key was there to
- * provide.
- *
- * Returning `oneTimePrekey: null` when the pool is exhausted is deliberate and
- * matches the X3DH specification: the handshake proceeds with one fewer
- * Diffie-Hellman, at the cost of reduced forward secrecy for the initial
- * message. Refusing to serve a bundle instead would turn an exhausted pool
- * into a denial of service.
- *
- * `kemPrekey` is null for a user whose client does not publish post-quantum
- * material. That is not an error either: it is how a sender discovers that a
- * hybrid handshake is not available with this correspondent.
- */
+
 export const fetchBundle = db.transaction((username: string): PrekeyBundle | null => {
   const user = selectUser.get(username) as UserRow | undefined;
   if (user === undefined) {
@@ -298,13 +237,7 @@ export const fetchBundle = db.transaction((username: string): PrekeyBundle | nul
   };
 });
 
-/**
- * Reports what the registry holds for a user, consuming nothing.
- *
- * Exists separately from bundle retrieval because a client must be able to
- * check its stored material against the registry on every connection, and
- * checking by fetching a bundle would spend a one-time prekey each time.
- */
+
 export function registryStatus(
   username: string
 ): { identityKey: string; kemPrekey: string | null; availablePrekeyIds: number[] } | null {
@@ -324,13 +257,7 @@ export function registryStatus(
 // Offline message queue
 // ---------------------------------------------------------------------------
 
-/**
- * Queues a message for a recipient who is not currently connected.
- *
- * Returns false when the recipient's queue is full. The cap bounds the storage
- * an unauthenticated sender can force the server to allocate, which would
- * otherwise be an unbounded disk-exhaustion vector surviving across restarts.
- */
+
 export function queueMessage(
   sender: string,
   recipient: string,

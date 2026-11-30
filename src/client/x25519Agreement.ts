@@ -1,48 +1,3 @@
-/**
- * A simplified X3DH key agreement (Marlinspike and Perrin, 2016).
- *
- * The protocol exists to solve a problem a plain Diffie-Hellman cannot: two
- * parties must reach a shared secret when only one of them is online. The
- * recipient publishes key material in advance; the initiator collects it from
- * the registry, derives the root key alone, and sends a header from which the
- * recipient reconstructs the same value whenever it next connects.
- *
- * Three Diffie-Hellman exchanges are combined, and each contributes a distinct
- * property:
- *
- *   DH1 = DH(IK_initiator, SPK_recipient)  authenticates the initiator
- *   DH2 = DH(EK_initiator, IK_recipient)   authenticates the recipient
- *   DH3 = DH(EK_initiator, SPK_recipient)  provides forward secrecy
- *   DH4 = DH(EK_initiator, OPK_recipient)  optional; strengthens DH3
- *
- * DH1 and DH2 each bind one party's long-term identity into the result, so a
- * passive adversary holding neither identity key cannot reach the root key.
- * DH3 and DH4 involve an ephemeral key the initiator discards immediately, so
- * compromise of both identity keys at some later date does not reveal the root
- * key of a session already completed. Concatenating all four and hashing once
- * means every contribution must be correct: an adversary able to compute three
- * of them still learns nothing.
- *
- * DH4 is omitted when the recipient's one-time prekey pool is exhausted, which
- * the specification permits. The session then rests on the signed prekey
- * alone, which is reused across handshakes, so forward secrecy for the initial
- * message is weaker until the ratchet advances.
- *
- * DIVERGENCES FROM THE SPECIFICATION, both recorded in the design chapter:
- *
- * 1. X3DH specifies HKDF-SHA256 for the derivation. libsodium-wrappers does
- *    not reliably expose HKDF, so keyed BLAKE2b is used instead. BLAKE2b is a
- *    secure pseudo-random function and the construction preserves the property
- *    required here, that the output is indistinguishable from random without
- *    knowledge of every input. It is a substitution of primitive, not a
- *    weakening of the construction, but it does mean this implementation is
- *    not wire-compatible with Signal.
- *
- * 2. The associated data that X3DH binds into the derivation, carrying both
- *    parties' identity keys, is included here as the BLAKE2b key rather than
- *    as a separate HKDF info parameter. The binding is preserved; its position
- *    in the construction differs.
- */
 
 import {
   ROOT_KEY_BYTES,
@@ -60,13 +15,6 @@ import {
   type Identity,
 } from './identity';
 
-/**
- * The handshake header.
- *
- * Travels with the first message and is opaque to the relay. It carries no
- * secret: the ephemeral public key is public by construction, and the prekey
- * identifier only names which published key was consumed.
- */
 export interface HandshakeHeader {
   /** Protocol version, so a future hybrid header is distinguishable. */
   v: 1;
@@ -86,14 +34,7 @@ export interface HandshakeHeader {
  */
 const DERIVATION_CONTEXT = 'Burblit-X3DH-v1-root';
 
-/**
- * Derives the root key from the concatenated Diffie-Hellman outputs.
- *
- * `associatedData` binds both identity keys into the result, which is what
- * prevents an unknown-key-share attack: an adversary who relays a handshake
- * while substituting identities produces a different root key on each side,
- * so the session fails rather than succeeding under a false identity.
- */
+
 function deriveRootKey(dhOutputs: Uint8Array[], associatedData: Uint8Array): Uint8Array {
   const totalLength = dhOutputs.reduce((sum, part) => sum + part.length, 0);
   const concatenated = new Uint8Array(totalLength);
@@ -129,14 +70,7 @@ export class X25519Agreement implements KeyAgreement {
 
   constructor(private readonly identity: Identity) {}
 
-  /**
-   * Derives a root key as the initiating party.
-   *
-   * The bundle's signature is verified first. Skipping that check would let
-   * the relay serve its own signed prekey in place of the recipient's and
-   * decrypt everything that followed, which is precisely the attack
-   * end-to-end encryption exists to prevent.
-   */
+
   async initiate(peerBundle: PrekeyBundle): Promise<InitiationResult> {
     await initSodium();
 
@@ -188,14 +122,6 @@ export class X25519Agreement implements KeyAgreement {
     };
   }
 
-  /**
-   * Derives the same root key as the responding party.
-   *
-   * Every exchange is the mirror of the initiator's: the private key the
-   * initiator used a public counterpart of, and vice versa. The ordering of
-   * the four outputs must match exactly, since the derivation hashes their
-   * concatenation.
-   */
   async respond(header: Uint8Array): Promise<ResponseResult> {
     await initSodium();
 

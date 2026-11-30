@@ -1,19 +1,3 @@
-/**
- * The Double Ratchet key schedule.
- *
- * These tests check the properties the ratchet's security rests on, rather
- * than fixed output values. A test asserting that a particular key equals a
- * particular constant would pin the implementation without establishing that
- * it is correct, and would have to be rewritten rather than consulted if the
- * derivation ever changed.
- *
- * The properties checked are: both parties advancing the same chain reach the
- * same keys; no two derivations collide; and a chain cannot be run backwards.
- * The last cannot be demonstrated by test, only argued from the construction,
- * so what is checked instead is the observable consequence, that successive
- * states share no structure.
- */
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
 

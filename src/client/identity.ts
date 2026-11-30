@@ -1,36 +1,3 @@
-/**
- * Long-term key material: generation, local persistence, publication and
- * reconciliation with the registry.
- *
- * X3DH requires the identity key to do two things that no single curve
- * provides: sign the prekey, and participate in Diffie-Hellman. Signal solves
- * this with XEdDSA, which produces Ed25519-style signatures directly from an
- * X25519 key. libsodium does not expose XEdDSA, so this implementation takes
- * the standard alternative: the identity key is an Ed25519 keypair, and both
- * halves are converted to X25519 when a Diffie-Hellman is required. The two
- * representations are the same underlying key, so this preserves the property
- * X3DH depends on, that the key used for the authenticating DH is the key that
- * signed the prekey.
- *
- * The identity key also signs the post-quantum prekey, for the same reason it
- * signs the classical one: without a signature the relay could substitute its
- * own encapsulation key and recover the post-quantum half of every handshake
- * it served.
- *
- * PRIVATE KEYS ARE STORED IN CLEARTEXT IN IndexedDB. This is a structural
- * limitation of browser-based end-to-end encryption, not an oversight. The
- * Web Crypto API can hold non-extractable keys that script cannot read, but
- * libsodium operates on raw key bytes and therefore cannot use them; the two
- * are mutually exclusive. The consequence is that script execution in this
- * origin is equivalent to full compromise of the user's conversations, which
- * is why the cross-site scripting vector in the renderer was removed before
- * any key material existed to steal.
- *
- * Material is stored per username. Two tabs of the same browser share one
- * IndexedDB, so a single global record would give every local user the same
- * identity and make a handshake between them meaningless.
- */
-
 import {
   MAX_ONE_TIME_PREKEYS,
   type PrekeyBundle,
@@ -73,13 +40,6 @@ export interface Identity {
    */
   oneTimePrekeys: Record<number, KeyPair>;
 
-  /**
-   * ML-KEM-768 keypair, used for the post-quantum half of a hybrid handshake.
-   *
-   * Optional because a record written before post-quantum support existed has
-   * none. Such a record is treated as diverged and republished rather than
-   * read as a client that has opted out.
-   */
   kemKeyPair?: KemKeyPair;
 
   /** Detached Ed25519 signature over the ML-KEM public key. */
@@ -269,19 +229,7 @@ function indexById(ids: number[], pairs: KeyPair[]): Record<number, KeyPair> {
   return indexed;
 }
 
-/**
- * True when the registry's record of this user is one the stored material can
- * actually service.
- *
- * All three conditions are necessary. The identity key must match, or a
- * correspondent would authenticate against a key this client cannot use.
- * Every prekey the registry is still willing to serve must be held locally,
- * because a republication replaces the batch without touching the identity
- * key. And the published post-quantum key must be the one this client holds
- * the secret half of, or a correspondent would encapsulate to a key that
- * cannot be decapsulated and the hybrid handshake would fail at the far end
- * with nothing to indicate why.
- */
+
 function canService(stored: Identity, status: RegistryStatusResponse | null): boolean {
   if (status === null) {
     return false;
@@ -298,18 +246,7 @@ function canService(stored: Identity, status: RegistryStatusResponse | null): bo
   return status.availablePrekeyIds.every((id) => stored.oneTimePrekeys[id] !== undefined);
 }
 
-// ---------------------------------------------------------------------------
-// Entry point
-// ---------------------------------------------------------------------------
 
-/**
- * Serialises identity loading per username.
- *
- * Publication is destructive: the server replaces a user's entire prekey batch
- * on each call. Two concurrent loads therefore race, and the loser's batch is
- * deleted from the registry while its identifiers remain in local storage,
- * leaving the client unable to answer any handshake.
- */
 const inFlight = new Map<string, Promise<Identity>>();
 
 export function loadOrCreateIdentity(username: string): Promise<Identity> {
@@ -328,22 +265,7 @@ export function loadOrCreateIdentity(username: string): Promise<Identity> {
   return task;
 }
 
-/**
- * Returns the user's identity, creating or re-registering it as required.
- *
- * Stored material is not trusted on its own. The client's IndexedDB and the
- * server's registry are two independent stores that can diverge: the server's
- * database may be reset, or a batch replaced. When they diverge the failure is
- * silent and unrecoverable, because a correspondent is served a prekey
- * identifier the recipient does not hold and every handshake between the two
- * aborts. Reconciling on each connection turns that permanent failure into a
- * transparent repair.
- *
- * Divergence is repaired by republishing the SAME long-term keys, rather than
- * by generating a new identity. The fingerprint a correspondent may have
- * verified out of band therefore survives a server-side reset, which a full
- * regeneration would silently invalidate.
- */
+
 async function resolveIdentity(username: string): Promise<Identity> {
   await initSodium();
 
@@ -400,26 +322,7 @@ async function resolveIdentity(username: string): Promise<Identity> {
   return identity;
 }
 
-// ---------------------------------------------------------------------------
-// Verification
-// ---------------------------------------------------------------------------
 
-/**
- * Checks that a fetched bundle's prekeys were vouched for by the identity key
- * published alongside them.
- *
- * This is the check that constrains a malicious relay. It does not establish
- * that the identity key belongs to the named user, which the registry cannot
- * prove: it establishes only that the bundle is internally consistent, so the
- * server cannot splice its own prekey into someone else's bundle and read the
- * conversation. Binding a name to a key requires an out-of-band channel and
- * remains future work.
- *
- * The post-quantum prekey is verified on the same terms when present. A
- * bundle that carries one without a signature is rejected rather than treated
- * as classical-only, since accepting it would let a relay strip the signature
- * and supply its own encapsulation key.
- */
 export async function verifyBundle(bundle: PrekeyBundle): Promise<boolean> {
   await initSodium();
   try {

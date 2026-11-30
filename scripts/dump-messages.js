@@ -1,11 +1,3 @@
-// Shows everything the relay is holding for undelivered messages.
-//
-// Run from the project root with: node scripts/dump-messages.js
-//
-// The point of this view is what is absent from it. The server stores routing
-// metadata and an opaque payload; there is no column in which a plaintext
-// could appear, and no key with which the stored payload could be read.
-
 const Database = require('better-sqlite3');
 
 const db = new Database('data/burblit.db', { readonly: true });

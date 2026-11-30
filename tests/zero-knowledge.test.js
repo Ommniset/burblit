@@ -1,22 +1,3 @@
-/**
- * Zero-knowledge relay: automated verification.
- *
- * Objective 2 states that the server's inability to read message content is
- * verified by code review and network traffic inspection. Inspection by hand
- * establishes it for the messages inspected; this suite establishes it for
- * every run, and will fail if a later change reintroduces plaintext onto the
- * wire.
- *
- * The tests exercise the application's own modules rather than reimplementing
- * the protocol, because a test that duplicated the cryptography would verify
- * the duplicate and not the client. The client is compiled to CommonJS by
- * tsconfig.test.json for this purpose; the browser-specific paths, IndexedDB
- * storage and relative-URL fetches, are not reached.
- *
- * A real server process is started against a scratch database, so the relay
- * under test is the one that ships.
- */
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');

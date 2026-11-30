@@ -1,15 +1,3 @@
-/**
- * The hybrid key agreement.
- *
- * What matters here is not that ML-KEM works, which the library's own test
- * vectors establish, but that combining it with X3DH produces a root key
- * depending on both components and on nothing else. The tests therefore
- * concentrate on the junction: that both parties agree, that removing either
- * contribution changes the result, and that the hybrid satisfies the same
- * interface as the classical agreement so the ratchet above it cannot tell
- * them apart.
- */
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
@@ -151,11 +139,6 @@ test('altering the encapsulation changes the responder key', async () => {
   ciphertext[0] ^= 0x01;
   header.ct = toBase64(ciphertext);
 
-  // ML-KEM performs implicit rejection: decapsulation of a corrupted
-  // ciphertext returns an unrelated value rather than failing, which denies
-  // an adversary an oracle. The handshake therefore cannot detect tampering
-  // here; the two sides simply disagree, and the first message's
-  // authenticator is what surfaces it.
   const responded = await new HybridAgreement(bob).respond(
     sodium.from_string(JSON.stringify(header))
   );

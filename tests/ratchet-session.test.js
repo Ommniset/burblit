@@ -1,16 +1,3 @@
-/**
- * The Double Ratchet, exercised as two parties.
- *
- * Both sides are driven here in one process, which is what makes the
- * synchronisation testable at all: a conversation held between two browser
- * tabs can only be inspected after it has already gone wrong, and the state
- * that matters is held in memory on each side.
- *
- * No server is involved. The handshake is replaced by a shared root key and a
- * signed prekey pair, because what is under test is the ratchet, not the key
- * agreement.
- */
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
 

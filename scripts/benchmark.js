@@ -1,40 +1,3 @@
-/**
- * Benchmarks: the cost of the hybrid handshake against the classical one.
- *
- * Run from the project root with:
- *   node scripts/benchmark.js [iterations]
- *
- * Objective 4 asks for the overhead of post-quantum key agreement to be
- * measured or estimated. This measures it, and writes the results to
- * report/benchmarks.md as a table ready to be quoted.
- *
- * METHOD, which matters as much as the figures
- *
- * Timings are taken in Node rather than in a browser. The implementation is
- * the same WebAssembly and the same JavaScript in both, but a browser adds
- * extensions, competing tabs and a scheduler the harness cannot control,
- * which widens the distribution without telling us anything about the
- * cryptography. The browser's own start-up check reports a comparable figure
- * and is quoted alongside as corroboration rather than as the measurement.
- *
- * Warm-up iterations are discarded. The first ML-KEM call includes
- * instantiating the WebAssembly module, and the first calls of anything
- * include JIT compilation; including them would inflate the mean by an amount
- * that has nothing to do with the steady-state cost.
- *
- * The median and the 95th percentile are reported rather than the mean alone.
- * A mean over a distribution with a long tail is dominated by the tail, and
- * what a user experiences is the median; what a capacity estimate needs is
- * the tail. Both are given, and the mean with them so the shape is visible.
- *
- * Operations that should cost the same in both modes are measured too. The
- * ratchet and the authenticated encryption are untouched by the choice of
- * agreement, so per-message cost ought to be identical; confirming that is a
- * result in itself, because it establishes that the entire price of the
- * post-quantum transition is paid once, in the handshake, and nothing
- * downstream of it is affected.
- */
-
 const { mkdirSync, writeFileSync } = require('node:fs');
 
 const { initSodium, sodium, toBase64 } = require('../dist-test/client/crypto');
@@ -244,18 +207,6 @@ async function main() {
   );
   kem.destroy();
 
- // --- Per-message cost -------------------------------------------------
-  //
-  // Two cases, which must be separated. The ratchet and the authenticated
-  // encryption are identical in both modes, so the steady-state cost is
-  // expected to coincide; confirming that is the finding.
-  //
-  // The first message is different, and not for cryptographic reasons. The
-  // initiator attaches the handshake header to every message until the
-  // session is known to be established, and that header is 1595 bytes in the
-  // hybrid case against 135 in the classical one. Measuring the two together
-  // would attribute the cost of serialising a larger structure to the
-  // cryptography, which would be wrong.
   const classical = await new X25519Agreement(alice).initiate(classicalBundle);
   const hybrid = await new HybridAgreement(alice).initiate(hybridBundle);
 
