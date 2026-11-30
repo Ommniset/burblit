@@ -8,8 +8,8 @@ Adam Ben Ahmed Belachi — 2233282
 
 ## Requirements
 
-- Node.js **22.x or later** — developed and tested on `v24.15.0`
-- npm **10.12.1 or later**
+- Node.js 22 or later — developed on v24.15.0, verified on v22.22.0
+- npm 10 or later
 - A browser with WebAssembly and IndexedDB: Chrome 120+, Firefox 120+ or Edge 120+
 - No database server needed; SQLite is embedded
 - Roughly 400 MB of free disk space for dependencies
@@ -19,14 +19,22 @@ Windows, macOS and Linux. Developed on Windows 11.
 ## Install and run
 
 ```
-npm ci
+npm install --ignore-scripts
 npm run build
 npm start
 ```
 
 Then open <http://localhost:3000> in **two browser tabs**.
 
-If `npm ci` fails, use `npm install`.
+`--ignore-scripts` is required. `better-sqlite3` ships no install script of its
+own, so npm falls back to its default behaviour for a package containing a
+`binding.gyp` and attempts to compile it from source, which needs Python and a
+C++ toolchain. The package already includes a prebuilt binary for every
+supported platform, so that compilation step is unnecessary and skipping it
+leaves the module fully functional.
+
+If `npm run build` reports an esbuild platform error, run `npm rebuild esbuild`
+and build again.
 
 ## Using it
 
@@ -44,7 +52,7 @@ the conversation. The mode selector switches between `auto`, `hybrid` and
 npm test
 ```
 
-77 tests across 7 files. Builds the project first, so run it after `npm ci`.
+77 tests across 7 files. Builds the project first, so run it after installing.
 
 ## Other commands
 
